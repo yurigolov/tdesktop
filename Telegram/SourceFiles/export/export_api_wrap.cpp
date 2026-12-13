@@ -2378,7 +2378,23 @@ void ApiWrap::requestChatMessages(
 			MTP_int(0), // max_id
 			MTP_int(0), // min_id
 			MTP_long(0) // hash
-		)).done(doneHandler).send();
+		)).fail([=](const MTP::Error &error) {
+			Expects(_chatProcess != nullptr);
+
+			if (error.type() == u"CHANNEL_PRIVATE"_q
+				&& realPeerInput.type() == mtpc_inputPeerChannel) {
+
+				// Even our own messages are not accessible there.
+				// Export it as an empty chat, don't fail the whole export.
+				doneHandler(MTP_messages_messages(
+					MTP_vector<MTPMessage>(),
+					MTP_vector<MTPForumTopic>(),
+					MTP_vector<MTPChat>(),
+					MTP_vector<MTPUser>()));
+				return true;
+			}
+			return false;
+		}).done(doneHandler).send();
 	} else {
 		splitRequest(realSplitIndex, MTPmessages_GetHistory(
 			realPeerInput,
